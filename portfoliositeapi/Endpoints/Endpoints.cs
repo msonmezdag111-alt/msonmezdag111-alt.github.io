@@ -1,4 +1,5 @@
-﻿using portfoliositeapi.DTOs;
+﻿using portfoliositeapi.Auth;
+using portfoliositeapi.DTOs;
 using Portfoliositeapi.DTOs;
 using portfoliositeapi.Services;
 
@@ -6,7 +7,6 @@ namespace portfoliositeapi.Endpoints;
 
 public class Endpoints
 {
-    private WebApplication app;
     public Endpoints(WebApplication app)
     // project deel
     {
@@ -30,7 +30,7 @@ public class Endpoints
             var project = await service.Create(dto);
 
             return Results.Created($"/projects/{project.Id}", project);
-        });
+        }).RequireAuthorization(Policies.Editor);
 
         app.MapPut("/projects/{id}", async (int id, UpdateProjectDto dto, ProjectService service) =>
         {
@@ -40,7 +40,7 @@ public class Endpoints
                 return Results.NotFound();
 
             return Results.Ok(project);
-        });
+        }).RequireAuthorization(Policies.Editor);
 
         app.MapDelete("/projects/{id}", async (int id, ProjectService service) =>
         {
@@ -50,7 +50,7 @@ public class Endpoints
                 return Results.NotFound();
 
             return Results.NoContent();
-        });
+        }).RequireAuthorization(Policies.Editor);
         
         // blogpost deel
         app.MapGet("/blogposts", async (BlogpostService service) =>
@@ -73,7 +73,7 @@ public class Endpoints
             var blogpost = await service.Create(dto);
 
             return Results.Created($"/blogposts/{blogpost.Id}", blogpost);
-        });
+        }).RequireAuthorization(Policies.Editor);
         
         app.MapPut("/blogposts/{id}", async (int id, UpdateBlogpostDto dto, BlogpostService service) =>
         {
@@ -83,7 +83,7 @@ public class Endpoints
                 return Results.NotFound();
 
             return Results.Ok(blogpost);
-        });
+        }).RequireAuthorization(Policies.Editor);
         
         app.MapDelete("/blogposts/{id}", async (int id, BlogpostService service) =>
         {
@@ -93,6 +93,6 @@ public class Endpoints
                 return Results.NotFound();
 
             return Results.NoContent();
-        });
+        }).RequireAuthorization(Policies.Editor);
     }
     }

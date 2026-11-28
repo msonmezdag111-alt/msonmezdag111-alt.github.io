@@ -1,6 +1,33 @@
-@portfoliositeapi_HostAddress = http://localhost:5154
+### Gebruik het https-adres: het authenticatiecookie is Secure.
+### {{email}} en {{wachtwoord}} komen uit http-client.private.env.json (staat in .gitignore, zie README).
+@host = https://localhost:7240
 
-GET {{portfoliositeapi_HostAddress}}/weatherforecast/
-Accept: application/json
+### Registreren (krijgt rol Gast)
+POST {{host}}/auth/register
+Content-Type: application/json
 
-###
+{ "email": "{{email}}", "wachtwoord": "{{wachtwoord}}" }
+
+### Inloggen (zet cookie portfolio.auth)
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{ "email": "{{email}}", "wachtwoord": "{{wachtwoord}}" }
+
+### Wie ben ik en welke rollen staan in mijn cookie?
+GET {{host}}/auth/me
+
+### Projecten ophalen (iedereen)
+GET {{host}}/projects
+
+### Project aanmaken (Editor of Admin)
+POST {{host}}/projects
+Content-Type: application/json
+
+{ "titel": "Nieuw project", "beschrijving": "Omschrijving", "categorie": "Web", "gitHubUrl": "https://github.com/voorbeeld/repo" }
+
+### Admin: gebruiker Editor maken
+POST {{host}}/admin/gebruikers/iemand@example.com/editor
+
+### Uitloggen
+POST {{host}}/auth/logout
