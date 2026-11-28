@@ -20,7 +20,7 @@ public static class Policies
     {
         return builder
             .AddPolicy(Gast, policy => policy.RequireRole(Roles.Gast, Roles.Editor, Roles.Admin))
-            // Admin staat er expliciet bij: Admin erft niets automatisch van Editor.
+            // Admin erft alles van editor en heeft ook zijn eigen afzonderlijke rechten
             .AddPolicy(Editor, policy => policy.RequireRole(Roles.Editor, Roles.Admin))
             .AddPolicy(Admin, policy => policy.RequireRole(Roles.Admin));
     }

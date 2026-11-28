@@ -1,3 +1,11 @@
 ﻿bin/
 obj/
 .idea/
+
+# Testresultaten en coverage-rapporten
+TestResults/
+coveragereport/
+
+# Lokale geheimen (wachtwoorden voor .http-bestanden)
+http-client.private.env.json
+*.user
