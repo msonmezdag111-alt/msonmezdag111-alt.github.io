@@ -235,4 +235,21 @@ public class BlogpostEndpointsTests : IClassFixture<PortfolioApiFactory>
         // Assert
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
+
+    [Fact]
+    public async Task Post_LegeTitelEnInhoud_AlsEditor_Geeft400MetVeldfouten()
+    {
+        // Arrange
+        var client = await _factory.MaakClientAlsAsync(Roles.Editor);
+        var dto = new CreateBlogpostDto { Titel = "", Inhoud = "" };
+
+        // Act
+        var response = await client.PostAsJsonAsync("/blogposts", dto);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Contains("\"titel\"", body);
+        Assert.Contains("\"inhoud\"", body);
+    }
 }

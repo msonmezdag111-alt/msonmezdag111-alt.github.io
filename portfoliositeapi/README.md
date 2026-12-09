@@ -247,11 +247,25 @@ sqlcmd -S localhost -d ByteForgeDb -E -i ..\scripts\ken-rol-toe.sql
 
 De rollen worden bij het inloggen in het cookie gezet. Een wijziging in de database staat dus niet meteen in een bestaand cookie. Na een rolwijziging moet de gebruiker uitloggen (`POST /auth/logout`) en opnieuw inloggen. Met `GET /auth/me` zie je welke rollen in het huidige cookie staan. Het SQL-script en de beheerroute vernieuwen ook de security stamp. Daardoor wordt een oud cookie bij de periodieke controle van Identity (standaard elke 30 minuten) ongeldig. De test `RolWijziging_WordtPasActiefNaOpnieuwInloggen` laat dit gedrag zien.
 
-### Voorbereiding op de React-SPA
+### Koppeling met de React-frontend (opdracht 5)
 
-- De SPA meldt zich aan met `fetch('https://localhost:7240/auth/login', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, wachtwoord }) })`.
-- Bij alle volgende verzoeken stuurt de SPA `credentials: 'include'` mee, zodat het cookie meegaat.
-- De toegestane origins staan in `appsettings.Development.json` onder `Cors:AllowedOrigins` (standaard de Vite-poort `5173`). CORS staat `AllowCredentials` toe.
+- De React-app in `../frontend` gebruikt deze API via de Vite-proxy: de browser roept `/api/projects` aan op `localhost:5173`, en Vite stuurt dat door naar `https://localhost:7240/projects`. Voor de browser is dat dezelfde origin, dus het cookie gaat mee zonder CORS-verzoek.
+- Na een paginaverversing vraagt React met `GET /auth/me` op of de gebruiker nog is ingelogd en welke rollen hij heeft. Uitloggen gaat via `POST /auth/logout`. Beide routes bestonden al, dus er waren geen nieuwe accountroutes nodig.
+- CORS met `AllowCredentials` (origins in `appsettings.Development.json`) blijft nodig als de frontend later rechtstreeks een API op een andere origin aanroept. Zie de root-README voor de cookie- en CSRF-instellingen bij deployment.
+
+### Invoercontrole
+
+`Endpoints/Validatie.cs` controleert POST en PUT op `/projects` en `/blogposts`, nadat de rol is gecontroleerd:
+
+| Veld | Regel |
+|---|---|
+| `titel` | verplicht, maximaal 100 tekens |
+| `beschrijving` (project) | verplicht |
+| `categorie` (project) | maximaal 50 tekens |
+| `gitHubUrl` (project) | leeg, of een geldige http(s)-URL |
+| `inhoud` (blogpost) | verplicht |
+
+Bij een fout komt er `400` terug met `errors` per veld (ValidationProblem), en er wordt niets opgeslagen. De React-app toont deze fouten bij het juiste formulierveld.
 
 ## 11. Architectuur
 
@@ -305,7 +319,7 @@ Voor elke CRUD-route zijn alle uitkomsten getest:
 - Na een geweigerd verzoek (401/403) controleert de test ook dat er niets in de database is veranderd.
 - Na een geslaagd verzoek controleert de test wat er echt in de database staat, niet alleen de response.
 - De unit tests dekken elke methode van `ProjectService` en `BlogpostService`, met zowel het gevonden als het niet-gevonden pad.
-- In totaal zijn er 77 testgevallen (18 unit, 59 integratie).
+- In totaal zijn er 80 testgevallen (18 unit, 62 integratie). Daarvan zijn er 3 voor de invoercontrole: lege of ongeldige velden geven 400 en wijzigen niets.
 
 ### Coverage meten
 

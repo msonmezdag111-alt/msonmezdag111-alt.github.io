@@ -241,4 +241,41 @@ public class ProjectEndpointsTests : IClassFixture<PortfolioApiFactory>
         // Assert
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
+
+    [Fact]
+    public async Task Post_LegeTitelEnBeschrijving_AlsEditor_Geeft400MetVeldfouten()
+    {
+        // Arrange
+        var client = await _factory.MaakClientAlsAsync(Roles.Editor);
+        var dto = new CreateProjectDto { Titel = "", Beschrijving = " ", Categorie = "Web", GitHubUrl = "geen-url" };
+
+        // Act
+        var response = await client.PostAsJsonAsync("/projects", dto);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Contains("\"titel\"", body);
+        Assert.Contains("\"beschrijving\"", body);
+        Assert.Contains("\"gitHubUrl\"", body);
+    }
+
+    [Fact]
+    public async Task Put_LegeTitel_AlsEditor_Geeft400EnWijzigtNiets()
+    {
+        // Arrange
+        var id = await _factory.VoegProjectToeAsync("Blijft staan");
+        var client = await _factory.MaakClientAlsAsync(Roles.Editor);
+        var dto = GewijzigdProject();
+        dto.Titel = "";
+
+        // Act
+        var response = await client.PutAsJsonAsync($"/projects/{id}", dto);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var opgeslagen = await _factory.ZoekProjectAsync(id);
+        Assert.NotNull(opgeslagen);
+        Assert.Equal("Blijft staan", opgeslagen.Titel);
+    }
 }

@@ -27,6 +27,10 @@ public class Endpoints
 
         app.MapPost("/projects", async (CreateProjectDto dto, ProjectService service) =>
         {
+            var fouten = Validatie.Project(dto.Titel, dto.Beschrijving, dto.Categorie, dto.GitHubUrl);
+            if (fouten.Count > 0)
+                return Results.ValidationProblem(fouten);
+
             var project = await service.Create(dto);
 
             return Results.Created($"/projects/{project.Id}", project);
@@ -34,6 +38,10 @@ public class Endpoints
 
         app.MapPut("/projects/{id}", async (int id, UpdateProjectDto dto, ProjectService service) =>
         {
+            var fouten = Validatie.Project(dto.Titel, dto.Beschrijving, dto.Categorie, dto.GitHubUrl);
+            if (fouten.Count > 0)
+                return Results.ValidationProblem(fouten);
+
             var project = await service.Update(id, dto);
 
             if (project == null)
@@ -70,6 +78,10 @@ public class Endpoints
         
         app.MapPost("/blogposts", async (CreateBlogpostDto dto, BlogpostService service) =>
         {
+            var fouten = Validatie.Blogpost(dto.Titel, dto.Inhoud);
+            if (fouten.Count > 0)
+                return Results.ValidationProblem(fouten);
+
             var blogpost = await service.Create(dto);
 
             return Results.Created($"/blogposts/{blogpost.Id}", blogpost);
@@ -77,6 +89,10 @@ public class Endpoints
         
         app.MapPut("/blogposts/{id}", async (int id, UpdateBlogpostDto dto, BlogpostService service) =>
         {
+            var fouten = Validatie.Blogpost(dto.Titel, dto.Inhoud);
+            if (fouten.Count > 0)
+                return Results.ValidationProblem(fouten);
+
             var blogpost = await service.Update(id, dto);
 
             if (blogpost == null)
