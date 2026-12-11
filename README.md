@@ -14,9 +14,20 @@ Uitgebreide uitleg over de endpoints en de autorisatie staat in [`portfoliositea
 ## Vereisten
 
 - .NET 10 SDK
-- SQL Server lokaal (`localhost`)
+- SQL Server 2022 (Developer of Express) lokaal, plus SQL Server Management Studio (SSMS) om de database te bekijken
 - EF Core CLI: `dotnet tool install --global dotnet-ef`
 - Node.js 20 of nieuwer (voor de frontend)
+
+## 0. SQL Server klaarzetten
+
+1. Installeer **SQL Server 2022 Developer** (gratis) of **Express** via https://www.microsoft.com/sql-server/sql-server-downloads, en installeer **SSMS**.
+2. Controleer dat SQL Server draait: druk op de Windows-toets, typ `services.msc` en zoek **SQL Server (MSSQLSERVER)**. De status moet **Wordt uitgevoerd** zijn. Staat hij stil, klik dan met de rechtermuisknop op **Starten**.
+3. Open SSMS en maak verbinding met server `localhost` en **Windows-verificatie**. Lukt dat, dan kan de API de database ook bereiken.
+4. De connection string staat in `portfoliositeapi/appsettings.json`:
+   ```
+   Server=localhost;Database=ByteForgeDb;Trusted_Connection=True;TrustServerCertificate=True;
+   ```
+   Heb je **SQL Server Express** geïnstalleerd, dan heet de server meestal `localhost\SQLEXPRESS`. Pas in dat geval `Server=` aan. De database `ByteForgeDb` hoef je niet zelf aan te maken; dat doen de migraties in stap 1.
 
 ## 1. Database en Identity-migraties
 
@@ -26,6 +37,8 @@ De connection string staat in `portfoliositeapi/appsettings.json` en gebruikt Wi
 cd portfoliositeapi
 dotnet ef database update
 ```
+
+Controleer daarna in SSMS: onder **Databases** staat `ByteForgeDb`, met de tabellen `Projects`, `Blogposts` en de Identity-tabellen (`AspNetUsers`, `AspNetRoles`, `AspNetUserRoles`, ...). In `AspNetRoles` staan de rollen Gast, Editor en Admin.
 
 ## 2. API starten
 
@@ -52,7 +65,24 @@ De Vite-ontwikkelserver stuurt verzoeken naar `/api` door naar ASP.NET op `https
 ## 4. Gebruikers aanmaken
 
 - **Gast:** registreer via **Registreren** in de React-app (of `POST /auth/register` met `{ "email": "...", "wachtwoord": "..." }`). Iedere nieuwe gebruiker krijgt automatisch de rol Gast.
-- **Editor / Admin:** registreer de gebruiker eerst als Gast. Vul daarna in `scripts/ken-rol-toe.sql` het e-mailadres en de rol (`Editor` of `Admin`) in en voer het script uit op `ByteForgeDb`, bijvoorbeeld in het Database-venster van Rider.
+- **Editor / Admin:** registreer de gebruiker eerst als Gast. Maak hem daarna Editor of Admin met `scripts/ken-rol-toe.sql`:
+  1. Open het script in SSMS (**File > Open > File**) en kies bovenaan de database `ByteForgeDb`.
+  2. Vul bij `@Email` het e-mailadres in en bij `@Rol` `Editor` of `Admin`.
+  3. Voer het **hele** script uit (**Execute**). Onderaan zie je de gebruiker met zijn rollen.
+
+  Of vanuit de hoofdmap: `sqlcmd -S localhost -d ByteForgeDb -E -i scripts/ken-rol-toe.sql`.
+- **Een Admin kan iemand Editor maken** via `POST /admin/gebruikers/{email}/editor` in Swagger (eerst inloggen als Admin via `POST /auth/login`).
+- **Voorgestelde testaccounts:** `gast@test.nl` (Gast), `editor@test.nl` (Editor) en `admin@test.nl` (Admin). Kies zelf een wachtwoord van minimaal 8 tekens met een hoofdletter, kleine letter, cijfer en leesteken.
+
+Controleren wie welke rol heeft (SSMS, database `ByteForgeDb`):
+
+```sql
+SELECT u.Email, r.Name AS Rol
+FROM AspNetUsers u
+LEFT JOIN AspNetUserRoles ur ON ur.UserId = u.Id
+LEFT JOIN AspNetRoles r ON r.Id = ur.RoleId
+ORDER BY u.Email;
+```
 
 Na een rolwijziging moet de gebruiker **uitloggen en opnieuw inloggen**. De rollen staan in het cookie, en `/auth/me` geeft de rollen uit het huidige cookie terug.
 
@@ -71,6 +101,37 @@ dotnet test
 ```
 
 De tests gebruiken een SQLite-database in het geheugen, dus SQL Server is niet nodig.
+
+Uitvoer (einde, 10 december 2026). De bestaande backendtests en de drie nieuwe tests voor de invoercontrole slagen:
+
+```
+[xUnit.net 00:00:05.62]   Finished:    portfoliositeapi.Tests
+  portfoliositeapi.Tests test net10.0 succeeded (6,9s)
+
+Test summary: total: 80; failed: 0; succeeded: 80; skipped: 0; duration: 6,9s
+Build succeeded with 12 warning(s) in 24,9s
+```
+
+## 6. Frontend bouwen
+
+```powershell
+cd frontend
+npm run build
+```
+
+Vite zet de React-app om naar statische bestanden in `frontend/dist` (staat in `.gitignore`). Uitvoer (10 december 2026):
+
+```
+> byteforge-frontend@1.0.0 build
+> vite build
+
+vite v7.3.7 building client environment for production...
+✓ 54 modules transformed.
+dist/index.html                   0.41 kB │ gzip:  0.27 kB
+dist/assets/index-eAc3rq1R.css    2.45 kB │ gzip:  0.99 kB
+dist/assets/index-Dz8794Yk.js   247.52 kB │ gzip: 78.02 kB
+✓ built in 718ms
+```
 
 ---
 
