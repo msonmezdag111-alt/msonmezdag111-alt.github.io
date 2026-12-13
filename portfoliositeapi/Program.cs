@@ -12,7 +12,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
-// De connection string komt uit configuratie: lokaal uit appsettings.json of docker-compose,
+// De connection string komt uit configuratie: lokaal uit appsettings.json of compose.yaml,
 // op Azure uit een Container Apps-secret (env var ConnectionStrings__DefaultConnection).
 // EnableRetryOnFailure: Azure SQL kan kort onbereikbaar zijn (bijv. als de gratis database ontwaakt).
 builder.Services.AddDbContext<AppDbContext>(options =>

@@ -8,7 +8,7 @@ Een portfoliowebsite met een React-frontend, een beveiligde ASP.NET Core-API en 
 | `portfoliositeapi/` | ASP.NET Core Minimal API met Identity, opdracht 3 en 4 |
 | `portfoliositeapi.Tests/` | xUnit-tests van de API |
 | `scripts/ken-rol-toe.sql` | Lokaal script om een gebruiker Editor of Admin te maken |
-| `docker-compose.yml`, `*/Dockerfile` | Containers voor database, API en frontend, opdracht 6 |
+| `compose.yaml`, `*/Dockerfile` | Containers voor database, API en frontend, opdracht 6 |
 | `.github/workflows/deploy.yml` | Tests, build en publicatie naar Azure, opdracht 6 |
 | `docs/AZURE_STAPPEN.md` | Eenmalige Azure-opzet en EF Core-migraties op Azure |
 
@@ -287,6 +287,42 @@ Open **http://localhost:8080**. Compose start drie containers:
 Lokaal is er geen certificaat. Daarom zet Compose `Security__AllowHttpCookies=true`. Op Azure staat dat uit
 en zijn de cookies altijd `Secure`.
 
+### Configuratie invullen
+
+Alle instellingen komen uit omgevingsvariabelen. Lokaal staan de waarden in `.env`. Dat bestand staat in `.gitignore` en wordt nooit gecommit; `.env.example` bevat alleen voorbeeldwaarden.
+
+| Variabele in `.env` | Gebruikt voor |
+|---|---|
+| `SA_PASSWORD` | wachtwoord van SQL Server in de container `db`; zit ook in de connection string van `api` |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | het Admin-account dat de API bij het starten aanmaakt als het nog niet bestaat |
+
+Wachtwoorden: minimaal 8 tekens met hoofdletter, kleine letter, cijfer en leesteken, en zonder `$`.
+
+### Migraties toepassen
+
+- **Lokaal (Compose):** automatisch. `compose.yaml` zet `Database__MigrateOnStartup=true`, waardoor de API bij het starten `Database.MigrateAsync()` uitvoert.
+- **Azure:** eenmalig handmatig vanaf je laptop, zie stap 3 in [docs/AZURE_STAPPEN.md](docs/AZURE_STAPPEN.md):
+  ```powershell
+  dotnet ef database update --project portfoliositeapi --connection "<Azure SQL connection string>"
+  ```
+  Bij een nieuwe migratie herhaal je dit vóór je publiceert.
+
+### Testrollen beschikbaar maken
+
+| Rol | Lokaal (Compose) | Azure |
+|---|---|---|
+| **Admin** | wordt bij het starten aangemaakt met `ADMIN_EMAIL`/`ADMIN_PASSWORD` uit `.env` | wordt aangemaakt met `Seed__AdminEmail` en het secret `admin-password` |
+| **Gast** | registreer via **Registreren** op de site | idem |
+| **Editor** | registreer eerst als Gast, zet e-mailadres en `Editor` in `scripts/ken-rol-toe.sql` en voer uit (zie hieronder) | registreer eerst als Gast, voer `scripts/ken-rol-toe.sql` uit in de portal: database `ByteForgeDb` → **Query editor** |
+
+Het script lokaal uitvoeren in de databasecontainer (PowerShell, vanuit de root van de repository):
+
+```powershell
+Get-Content scripts\ken-rol-toe.sql | docker compose exec -T db /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "<SA_PASSWORD uit .env>" -d ByteForgeDb
+```
+
+Log daarna opnieuw in: de rollen staan in het cookie.
+
 ### Data blijft bestaan als de containers vervangen worden
 
 1. Log in als Admin (gegevens uit `.env`) en maak een project aan, bijvoorbeeld **"Volumetest"**.
@@ -311,6 +347,16 @@ en zijn de cookies altijd `Secure`.
 Faalt een test of de build, dan wordt er niets gepubliceerd. Het testproject komt niet in een image:
 de API-image wordt gebouwd vanuit de map `portfoliositeapi/`.
 
+### Opnieuw publiceren
+
+1. Maak je wijziging op een branch en test lokaal (`dotnet test`, `npm run build`, eventueel `docker compose up -d --build`).
+2. Merge naar `main` (of push naar `main`). De workflow start vanzelf. Handmatig kan ook: **Actions → Test, build en deploy naar Azure → Run workflow** op `main`.
+3. Volg de run onder **Actions**. Na *Container Apps bijwerken* staat de nieuwe versie online; de laatste stap toont de URL.
+4. Bevat de wijziging een nieuwe EF Core-migratie? Pas die dan eerst toe op Azure (zie *Migraties toepassen*).
+5. Na een publicatie moet je opnieuw inloggen: de nieuwe API-container heeft nieuwe sleutels voor de cookies.
+
+Terug naar een vorige versie: `az containerapp update -n byteforge-web -g rg-byteforge --image <acr>.azurecr.io/byteforge-web:<oudere-commit-sha>` (en hetzelfde voor `byteforge-api`).
+
 ## Azure
 
 De eenmalige opzet staat in **[docs/AZURE_STAPPEN.md](docs/AZURE_STAPPEN.md)**: Container Registry,
@@ -328,7 +374,7 @@ Er staat geen wachtwoord of connection string voor Azure in de repository.
 
 | Instelling | Lokaal (Compose) | Azure |
 |---|---|---|
-| `ConnectionStrings__DefaultConnection` | `.env` → `docker-compose.yml` | Container Apps-secret `db-conn` |
+| `ConnectionStrings__DefaultConnection` | `.env` → `compose.yaml` | Container Apps-secret `db-conn` |
 | `Seed__AdminPassword` | `.env` | Container Apps-secret `admin-password` |
 | `BACKEND_URL` (nginx) | `http://api:8080` | `https://<fqdn van byteforge-api>` |
 | Azure-inlog voor de workflow | – | GitHub-secret `AZURE_CREDENTIALS` |
