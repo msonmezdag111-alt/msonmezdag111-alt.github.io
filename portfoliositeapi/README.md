@@ -203,7 +203,7 @@ Het cookie is ingesteld in `Program.cs`:
 |---|---|---|
 | `HttpOnly` | true | JavaScript kan het cookie niet uitlezen. |
 | `SecurePolicy` | Always | Het cookie gaat alleen over HTTPS. |
-| `SameSite` | None | De latere React-SPA kan op een andere origin draaien en het cookie toch meesturen. |
+| `SameSite` | Strict | Frontend en API staan voor de browser op één site (Vite-proxy lokaal, nginx in productie), dus het cookie hoeft nooit cross-site mee. Sinds opdracht 6; daarvoor `None`. |
 | Redirects | 401 / 403 | Een API stuurt geen redirect naar een loginpagina, maar een statuscode. |
 
 ### Rollen en policies

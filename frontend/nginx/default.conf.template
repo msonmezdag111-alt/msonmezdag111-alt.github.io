@@ -1,0 +1,49 @@
+# nginx-configuratie voor de frontendcontainer.
+# ${BACKEND_URL} wordt bij het starten ingevuld:
+#   lokaal (Docker Compose): http://api:8080
+#   Azure:                   https://<fqdn-van-portfolio-api>
+
+# Het oorspronkelijke protocol doorgeven. Op Azure zet de ingress X-Forwarded-Proto: https;
+# lokaal ontbreekt die header en gebruiken we het eigen protocol (http).
+map $http_x_forwarded_proto $original_proto {
+    default $http_x_forwarded_proto;
+    ''      $scheme;
+}
+
+server {
+    listen 80;
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
+    client_max_body_size 5m;
+
+    # /api/... doorsturen naar de API. De slash achter ${BACKEND_URL}/ haalt /api weg,
+    # net als de rewrite in vite.config.js: /api/projects/3 wordt /projects/3.
+    # Zo staan frontend en API voor de browser op één domein: geen CORS, SameSite=Strict werkt.
+    location /api/ {
+        proxy_pass ${BACKEND_URL}/;
+        proxy_http_version 1.1;
+        proxy_ssl_server_name on;   # SNI, nodig voor https://...azurecontainerapps.io
+        proxy_set_header X-Forwarded-Proto $original_proto;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Host  $host;
+    }
+
+    # Vite zet een hash in de bestandsnamen, dus deze mogen lang in de cache.
+    location /assets/ {
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+        try_files $uri =404;
+    }
+
+    # index.html nooit cachen, anders ziet de browser een nieuwe versie (bijv. de footer) niet.
+    location = /index.html {
+        add_header Cache-Control "no-cache";
+    }
+
+    # SPA-fallback: /projects/12 rechtstreeks openen of verversen levert index.html op,
+    # waarna React Router de detailpagina toont.
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}

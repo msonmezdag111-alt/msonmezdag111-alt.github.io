@@ -8,6 +8,9 @@ Een portfoliowebsite met een React-frontend, een beveiligde ASP.NET Core-API en 
 | `portfoliositeapi/` | ASP.NET Core Minimal API met Identity, opdracht 3 en 4 |
 | `portfoliositeapi.Tests/` | xUnit-tests van de API |
 | `scripts/ken-rol-toe.sql` | Lokaal script om een gebruiker Editor of Admin te maken |
+| `docker-compose.yml`, `*/Dockerfile` | Containers voor database, API en frontend, opdracht 6 |
+| `.github/workflows/deploy.yml` | Tests, build en publicatie naar Azure, opdracht 6 |
+| `docs/AZURE_STAPPEN.md` | Eenmalige Azure-opzet en EF Core-migraties op Azure |
 
 Uitgebreide uitleg over de endpoints en de autorisatie staat in [`portfoliositeapi/README.md`](portfoliositeapi/README.md).
 
@@ -221,6 +224,8 @@ Bij het toevoegen van een project:
 
 ## Cookie- en CSRF-instellingen die aandacht vragen vóór deployment
 
+> **Uitgevoerd in opdracht 6** (zie onderaan): nginx in de frontendcontainer stuurt `/api` door, dus frontend en API staan op één site. `SameSite` staat nu op `Strict` en antiforgery is toegevoegd. Hieronder staat de afweging zoals ik die in opdracht 5 maakte.
+
 Lokaal lijkt alles één origin dankzij de Vite-proxy. Online hoeft dat niet zo te zijn, en de proxy bestaat daar niet. Let op het volgende:
 
 - **`SecurePolicy = Always` en HTTPS**: laten zo. De server moet HTTPS gebruiken, met `UseHttpsRedirection` en HSTS.
@@ -239,3 +244,118 @@ Lokaal lijkt alles één origin dankzij de Vite-proxy. Online hoeft dat niet zo 
 - **Rollen in het cookie**: een rolwijziging is pas zichtbaar na opnieuw inloggen, of na de controle van de security stamp (standaard elke 30 minuten). Houd daar rekening mee bij het intrekken van rechten.
 - **Vite-proxy bestaat niet in productie**: `npm run build` maakt statische bestanden in `frontend/dist`. De hosting moet `/api` naar ASP.NET sturen en alle andere paden naar `index.html` (voor React Router).
 - **Geheimen**: connection strings met een wachtwoord horen in User Secrets of in omgevingsvariabelen op de server, nooit in de frontend of in git.
+
+---
+
+# Opdracht 6: containers, CI/CD en Azure
+
+**Live:** https://byteforge-web.VUL-IN.azurecontainerapps.io
+
+```
+Browser ──HTTPS──▶ byteforge-web  (Container App: nginx + React-build)
+                     ├─ /projects/3, /login …  → index.html (SPA-fallback), React Router toont de pagina
+                     └─ /api/...               → haalt /api weg en stuurt door naar byteforge-api
+                                                   │
+                                     byteforge-api (Container App: ASP.NET Core, poort 8080)
+                                                   │  EF Core (UseSqlServer)
+                                     Azure SQL Database  ByteForgeDb
+```
+
+Nginx in de frontendcontainer doet in productie wat de Vite-proxy lokaal doet. Voor de browser
+komen frontend en API van hetzelfde domein. Daardoor is geen CORS nodig en kan het cookie `SameSite=Strict` zijn.
+
+## Lokaal met Docker Compose
+
+Vereist: Docker Desktop.
+
+```powershell
+copy .env.example .env      # macOS/Linux: cp .env.example .env. Vul daarna eigen wachtwoorden in (zonder $-teken)
+docker compose up -d --build
+```
+
+Open **http://localhost:8080**. Compose start drie containers:
+
+| Service | Image | Wat |
+|---|---|---|
+| `db` | `mcr.microsoft.com/mssql/server:2022-latest` (bestaande image) | SQL Server met het benoemde volume `sqldata` |
+| `api` | gebouwd uit `portfoliositeapi/Dockerfile` | past bij het starten de migraties toe en maakt het Admin-account uit `.env` aan |
+| `web` | gebouwd uit `frontend/Dockerfile` | nginx met de React-build, `/api` gaat naar `api:8080` |
+
+> Op een Mac met Apple Silicon draait de SQL Server-image via emulatie. Zet in Docker Desktop
+> *Use Rosetta for x86_64/amd64 emulation* aan als de container niet start.
+
+Lokaal is er geen certificaat. Daarom zet Compose `Security__AllowHttpCookies=true`. Op Azure staat dat uit
+en zijn de cookies altijd `Secure`.
+
+### Data blijft bestaan als de containers vervangen worden
+
+1. Log in als Admin (gegevens uit `.env`) en maak een project aan, bijvoorbeeld **"Volumetest"**.
+2. Vervang alle containers, maar houd het volume:
+   ```powershell
+   docker compose down          # LET OP: zonder -v, anders verwijder je het volume
+   docker compose up -d --build --force-recreate
+   docker volume ls             # ..._sqldata staat er nog
+   ```
+3. Open http://localhost:8080/projects: **"Volumetest"** staat er nog. *(screenshot)*
+
+## GitHub Actions
+
+`.github/workflows/deploy.yml` start bij een push naar `main` of handmatig (**Actions → Run workflow**).
+
+1. **checks**: `dotnet test portfoliositeapi.sln` (de bestaande backendtests) en `npm ci && npm run build` (de React-productiebuild).
+2. **deploy** draait alleen als **checks** geslaagd is (`needs: checks`) en alleen vanaf `main`:
+   - bouwt de images `byteforge-api` en `byteforge-web` met de commit-SHA als tag;
+   - pusht ze naar Azure Container Registry;
+   - werkt beide Container Apps bij met `az containerapp update`.
+
+Faalt een test of de build, dan wordt er niets gepubliceerd. Het testproject komt niet in een image:
+de API-image wordt gebouwd vanuit de map `portfoliositeapi/`.
+
+## Azure
+
+De eenmalige opzet staat in **[docs/AZURE_STAPPEN.md](docs/AZURE_STAPPEN.md)**: Container Registry,
+Azure SQL Database, Container Apps en het GitHub-secret. Het databaseschema maak je eenmalig handmatig aan met:
+
+```powershell
+dotnet ef database update --project portfoliositeapi --connection "<Azure SQL connection string>"
+```
+
+De Azure-database begint leeg, met nieuwe testgegevens.
+
+### Configuratie en geheimen
+
+Er staat geen wachtwoord of connection string voor Azure in de repository.
+
+| Instelling | Lokaal (Compose) | Azure |
+|---|---|---|
+| `ConnectionStrings__DefaultConnection` | `.env` → `docker-compose.yml` | Container Apps-secret `db-conn` |
+| `Seed__AdminPassword` | `.env` | Container Apps-secret `admin-password` |
+| `BACKEND_URL` (nginx) | `http://api:8080` | `https://<fqdn van byteforge-api>` |
+| Azure-inlog voor de workflow | – | GitHub-secret `AZURE_CREDENTIALS` |
+
+## Beveiliging
+
+- **HTTPS**: de Container Apps-ingress heeft een certificaat en stuurt HTTP door naar HTTPS. De API leest
+  `X-Forwarded-Proto` (`UseForwardedHeaders`), weet zo dat het verzoek via HTTPS kwam, en stuurt HSTS mee.
+- **Cookies**: `portfolio.auth` is `HttpOnly`, `Secure` en `SameSite=Strict`.
+- **CSRF**: de API controleert bij elke POST, PUT, PATCH en DELETE met ASP.NET Core Antiforgery
+  of de header `X-XSRF-TOKEN` past bij het HttpOnly-cookie `portfolio.csrf` (middleware in `Program.cs`).
+  React haalt het token op via `GET /api/antiforgery/token`, houdt het in het geheugen en vraagt na login
+  en logout een nieuw token aan (`frontend/src/api/client.js`). Zonder geldig token antwoordt de API met 400
+  (zie `portfoliositeapi.Tests/Integration/CsrfTests.cs`).
+- **Rollen**: iedereen kan lezen, een nieuw account krijgt de rol Gast, en alleen Editor en Admin mogen schrijven.
+  De API controleert dit zelf met `.RequireAuthorization(Policies.Editor)`.
+
+## Online gecontroleerd
+
+| Controle | Resultaat |
+|---|---|
+| Lijst projecten en blogposts | ✅ *(screenshot)* |
+| Detailpagina, ook rechtstreeks openen en verversen (F5) op `/projects/1` | ✅ |
+| Registreren → rol Gast, schrijven geeft 403 | ✅ |
+| Inloggen en uitloggen | ✅ |
+| Editor/Admin: aanmaken, wijzigen, verwijderen | ✅ |
+| Cookies `Secure` + `HttpOnly` (DevTools → Application → Cookies) | ✅ |
+| Kleine wijziging (footertekst) via de workflow gepubliceerd | ✅ *(screenshot + link naar de workflow-run)* |
+| Project dat vóór die update is aangemaakt, bestaat nog | ✅ *(screenshot)* |
+

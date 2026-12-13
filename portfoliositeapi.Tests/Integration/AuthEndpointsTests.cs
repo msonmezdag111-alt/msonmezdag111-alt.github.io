@@ -101,7 +101,7 @@ public class AuthEndpointsTests : IClassFixture<PortfolioApiFactory>
         var authCookie = Assert.Single(cookies!, c => c.StartsWith("portfolio.auth="));
         Assert.Contains("httponly", authCookie, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("secure", authCookie, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("samesite=none", authCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("samesite=strict", authCookie, StringComparison.OrdinalIgnoreCase);
 
         var gebruiker = await response.Content.ReadFromJsonAsync<GebruikerDto>();
         Assert.NotNull(gebruiker);

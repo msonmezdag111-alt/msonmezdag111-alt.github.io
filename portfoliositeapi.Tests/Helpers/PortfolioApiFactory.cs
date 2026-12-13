@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.Mvc.Testing.Handlers;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -58,15 +59,20 @@ public class PortfolioApiFactory : WebApplicationFactory<Program>
 
     // ---------- Clients ----------
 
-    /// <summary>Client zonder aanmelding. HTTPS, omdat het cookie Secure is.</summary>
+    /// <summary>
+    /// Client zonder aanmelding. HTTPS, omdat de cookies Secure zijn.
+    /// Haalt net als de React-app vóór elk schrijvend verzoek een CSRF-token op
+    /// en stuurt het mee in de header X-XSRF-TOKEN.
+    /// </summary>
     public HttpClient MaakAnoniemeClient()
     {
-        return CreateClient(new WebApplicationFactoryClientOptions
-        {
-            BaseAddress = new Uri("https://localhost"),
-            AllowAutoRedirect = false,
-            HandleCookies = true
-        });
+        return CreateDefaultClient(new Uri("https://localhost"), new CsrfHandler(), new CookieContainerHandler());
+    }
+
+    /// <summary>Client die géén CSRF-token meestuurt, om te testen dat de API zo'n verzoek weigert.</summary>
+    public HttpClient MaakClientZonderCsrf()
+    {
+        return CreateDefaultClient(new Uri("https://localhost"), new CookieContainerHandler());
     }
 
     /// <summary>

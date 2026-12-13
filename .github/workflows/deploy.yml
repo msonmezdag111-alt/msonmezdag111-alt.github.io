@@ -1,0 +1,77 @@
+name: Test, build en deploy naar Azure
+
+on:
+  push:
+    branches: [main]
+  pull_request:                 # bij een pull request alleen de controles, geen deploy
+    branches: [main]
+  workflow_dispatch:            # handmatig starten via het tabblad Actions
+
+permissions:
+  contents: read
+
+env:
+  # Pas deze namen aan als je in docs/AZURE_STAPPEN.md andere namen kiest.
+  RESOURCE_GROUP: rg-byteforge
+  ACR_NAME: byteforgeacr         # zonder .azurecr.io; vul hier jouw unieke registrynaam in
+  API_APP: byteforge-api
+  WEB_APP: byteforge-web
+
+jobs:
+  checks:
+    name: Backendtests en React-build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Backendtests
+        run: dotnet test portfoliositeapi.sln --configuration Release
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: React-productiebuild
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+  deploy:
+    name: Images publiceren en Azure bijwerken
+    needs: checks                                   # mislukt een controle, dan start deze job niet
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Inloggen bij Azure
+        uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - name: Inloggen bij Azure Container Registry
+        run: az acr login --name "$ACR_NAME"
+
+      - name: Images bouwen en pushen
+        run: |
+          REGISTRY="$ACR_NAME.azurecr.io"
+          TAG="${{ github.sha }}"
+          docker build -t "$REGISTRY/byteforge-api:$TAG" portfoliositeapi
+          docker build -t "$REGISTRY/byteforge-web:$TAG" frontend
+          docker push "$REGISTRY/byteforge-api:$TAG"
+          docker push "$REGISTRY/byteforge-web:$TAG"
+
+      - name: Container Apps bijwerken
+        run: |
+          REGISTRY="$ACR_NAME.azurecr.io"
+          TAG="${{ github.sha }}"
+          az containerapp update -n "$API_APP" -g "$RESOURCE_GROUP" --image "$REGISTRY/byteforge-api:$TAG"
+          az containerapp update -n "$WEB_APP" -g "$RESOURCE_GROUP" --image "$REGISTRY/byteforge-web:$TAG"
+          echo "Live op: https://$(az containerapp show -n "$WEB_APP" -g "$RESOURCE_GROUP" --query properties.configuration.ingress.fqdn -o tsv)"

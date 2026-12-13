@@ -1,17 +1,23 @@
-import { apiRequest } from "./client.js";
+import { apiRequest, resetCsrfToken } from "./client.js";
 
 export function register(data) {
   return apiRequest("/auth/register", { method: "POST", body: data });
 }
 
-export function login(data) {
-  return apiRequest("/auth/login", { method: "POST", body: data });
+export async function login(data) {
+  const gebruiker = await apiRequest("/auth/login", { method: "POST", body: data });
+  resetCsrfToken(); // het oude token hoorde bij de anonieme gebruiker
+  return gebruiker;
 }
 
 export function getMe() {
   return apiRequest("/auth/me");
 }
 
-export function logout() {
-  return apiRequest("/auth/logout", { method: "POST" });
+export async function logout() {
+  try {
+    return await apiRequest("/auth/logout", { method: "POST" });
+  } finally {
+    resetCsrfToken();
+  }
 }

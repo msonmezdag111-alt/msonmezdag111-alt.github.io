@@ -2,14 +2,22 @@
 ### {{email}} en {{wachtwoord}} komen uit http-client.private.env.json (staat in .gitignore, zie README).
 @host = https://localhost:7240
 
+### CSRF-token ophalen. Nodig voor elke POST/PUT/DELETE.
+### Voer dit opnieuw uit na inloggen en uitloggen: het token hoort bij de gebruiker.
+GET {{host}}/antiforgery/token
+
+> {% client.global.set("csrf", response.body.token); %}
+
 ### Registreren (krijgt rol Gast)
 POST {{host}}/auth/register
+X-XSRF-TOKEN: {{csrf}}
 Content-Type: application/json
 
 { "email": "{{email}}", "wachtwoord": "{{wachtwoord}}" }
 
 ### Inloggen (zet cookie portfolio.auth)
 POST {{host}}/auth/login
+X-XSRF-TOKEN: {{csrf}}
 Content-Type: application/json
 
 { "email": "{{email}}", "wachtwoord": "{{wachtwoord}}" }
@@ -22,12 +30,15 @@ GET {{host}}/projects
 
 ### Project aanmaken (Editor of Admin)
 POST {{host}}/projects
+X-XSRF-TOKEN: {{csrf}}
 Content-Type: application/json
 
 { "titel": "Nieuw project", "beschrijving": "Omschrijving", "categorie": "Web", "gitHubUrl": "https://github.com/voorbeeld/repo" }
 
 ### Admin: gebruiker Editor maken
 POST {{host}}/admin/gebruikers/iemand@example.com/editor
+X-XSRF-TOKEN: {{csrf}}
 
 ### Uitloggen
 POST {{host}}/auth/logout
+X-XSRF-TOKEN: {{csrf}}

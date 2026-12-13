@@ -1,0 +1,51 @@
+# Lokaal alle drie de onderdelen samen starten:
+#   cp .env.example .env      (en vul de wachtwoorden in)
+#   docker compose up -d --build
+# Daarna: http://localhost:8080
+
+services:
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    restart: unless-stopped
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: ${SA_PASSWORD:?Zet SA_PASSWORD in .env}
+    volumes:
+      - sqldata:/var/opt/mssql          # benoemd volume: de data blijft bestaan als de container vervangen wordt
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  api:
+    build: ./portfoliositeapi
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__DefaultConnection: "Server=db,1433;Database=ByteForgeDb;User Id=sa;Password=${SA_PASSWORD};TrustServerCertificate=True;"
+      # Alleen lokaal: migraties bij het starten toepassen (op Azure handmatig, zie docs/AZURE_STAPPEN.md).
+      Database__MigrateOnStartup: "true"
+      # Alleen lokaal: de site draait hier op http://localhost, zonder certificaat.
+      # Op Azure staat dit uit en zijn de cookies altijd Secure.
+      Security__AllowHttpCookies: "true"
+      Seed__AdminEmail: ${ADMIN_EMAIL:-admin@byteforge.local}
+      Seed__AdminPassword: ${ADMIN_PASSWORD:?Zet ADMIN_PASSWORD in .env}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build: ./frontend
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    environment:
+      BACKEND_URL: http://api:8080
+    depends_on:
+      - api
+
+volumes:
+  sqldata:
