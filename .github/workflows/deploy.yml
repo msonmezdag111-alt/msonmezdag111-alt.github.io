@@ -9,11 +9,12 @@ on:
 
 permissions:
   contents: read
+  id-token: write               # nodig om met OIDC bij Azure in te loggen (zonder wachtwoord)
 
 env:
   # Pas deze namen aan als je in docs/AZURE_STAPPEN.md andere namen kiest.
   RESOURCE_GROUP: rg-byteforge
-  ACR_NAME: byteforgeacr         # zonder .azurecr.io; vul hier jouw unieke registrynaam in
+  ACR_NAME: byteforgeacr30223    # zonder .azurecr.io
   API_APP: byteforge-api
   WEB_APP: byteforge-web
 
@@ -51,10 +52,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Inloggen met een managed identity via OIDC: GitHub krijgt een kortlevend token,
+      # er staat geen wachtwoord of sleutel in GitHub. De drie id's zijn geen geheimen,
+      # maar staan als secrets zodat ze niet in de repository hoeven.
       - name: Inloggen bij Azure
         uses: azure/login@v2
         with:
-          creds: ${{ secrets.AZURE_CREDENTIALS }}
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
       - name: Inloggen bij Azure Container Registry
         run: az acr login --name "$ACR_NAME"

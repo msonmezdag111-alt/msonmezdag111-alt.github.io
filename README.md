@@ -377,7 +377,7 @@ Er staat geen wachtwoord of connection string voor Azure in de repository.
 | `ConnectionStrings__DefaultConnection` | `.env` → `compose.yaml` | Container Apps-secret `db-conn` |
 | `Seed__AdminPassword` | `.env` | Container Apps-secret `admin-password` |
 | `BACKEND_URL` (nginx) | `http://api:8080` | `https://<fqdn van byteforge-api>` |
-| Azure-inlog voor de workflow | – | GitHub-secret `AZURE_CREDENTIALS` |
+| Azure-inlog voor de workflow | – | managed identity via OIDC; GitHub-secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` (geen wachtwoord) |
 
 ## Beveiliging
 

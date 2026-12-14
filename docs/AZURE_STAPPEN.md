@@ -87,10 +87,26 @@ Komt er later een nieuwe migratie bij, dan herhaal je deze stap **vóór** je de
 
 ## 4. Eerste images in de registry
 
+`az acr build` (ACR Tasks) is op studentenabonnementen vaak uitgeschakeld (`TasksOperationsNotAllowed`).
+Bouw de eerste images daarom lokaal met Docker Desktop en push ze.
+
+Token ophalen in de Cloud Shell (3 uur geldig, niet delen):
+
 ```bash
-az acr build -r $ACR -t byteforge-api:init portfoliositeapi
-az acr build -r $ACR -t byteforge-web:init frontend
+az acr login -n $ACR --expose-token --query accessToken -o tsv
 ```
+
+Op je laptop, in de root van de repository:
+
+```powershell
+docker login <acr>.azurecr.io -u 00000000-0000-0000-0000-000000000000 -p <token>
+docker build -t <acr>.azurecr.io/byteforge-api:init portfoliositeapi
+docker push <acr>.azurecr.io/byteforge-api:init
+docker build -t <acr>.azurecr.io/byteforge-web:init frontend
+docker push <acr>.azurecr.io/byteforge-web:init
+```
+
+Latere publicaties bouwt de workflow zelf met `docker build` en `docker push` op een GitHub-runner.
 
 ## 5. Container Apps
 
@@ -134,21 +150,29 @@ Over de keuzes:
   **Query editor**, log in met `$SQL_ADMIN` en voer `scripts/ken-rol-toe.sql` uit met jouw e-mailadres en `Editor`.
   Log daarna opnieuw in op de site.
 
-## 6. GitHub koppelen
+## 6. GitHub koppelen (managed identity + OIDC)
 
-Maak een service principal die alleen deze resourcegroep mag beheren:
+Een schoolaccount mag vaak geen app-registratie maken (`az ad sp create-for-rbac` geeft *Insufficient privileges*).
+Een user-assigned managed identity is een gewone Azure-resource en werkt wel. GitHub logt ermee in via OIDC:
+er staat dan geen wachtwoord of sleutel in GitHub.
 
 ```bash
-SUB=$(az account show --query id -o tsv)
-az ad sp create-for-rbac --name gh-byteforge-deploy --role contributor \
-  --scopes /subscriptions/$SUB/resourceGroups/$RG --json-auth
+az identity create -n gh-byteforge-deploy -g $RG -l $LOC -o none
+PRINCIPAL_ID=$(az identity show -n gh-byteforge-deploy -g $RG --query principalId -o tsv)
+az role assignment create --assignee-object-id $PRINCIPAL_ID --assignee-principal-type ServicePrincipal \
+  --role Contributor --scope $(az group show -n $RG --query id -o tsv) -o none
+az identity federated-credential create --name github-main --identity-name gh-byteforge-deploy -g $RG \
+  --issuer https://token.actions.githubusercontent.com \
+  --subject repo:msonmezdag111-alt/msonmezdag111-alt.github.io:ref:refs/heads/main \
+  --audiences api://AzureADTokenExchange -o none
+
+echo "AZURE_CLIENT_ID=$(az identity show -n gh-byteforge-deploy -g $RG --query clientId -o tsv)"
+echo "AZURE_TENANT_ID=$(az account show --query tenantId -o tsv)"
+echo "AZURE_SUBSCRIPTION_ID=$(az account show --query id -o tsv)"
 ```
 
-Kopieer de **hele JSON-uitvoer** naar GitHub: **Settings → Secrets and variables → Actions → New repository secret**,
-naam **`AZURE_CREDENTIALS`**. Zet daarna in `.github/workflows/deploy.yml` bij `ACR_NAME` jouw registrynaam (`echo $ACR`).
-
-> Krijg je met je schoolaccount een foutmelding over rechten bij `create-for-rbac`? Volg dan de aanpak
-> uit `docs/AZURE_STAPPEN.md` van MovieLab, of vraag je docent hoe dat in jullie omgeving werkt.
+Zet de drie waarden in GitHub: **Settings → Secrets and variables → Actions → New repository secret**,
+met precies die namen. Alleen runs vanaf `main` mogen inloggen (de `--subject` hierboven).
 
 ## 7. Opruimen na de beoordeling
 
