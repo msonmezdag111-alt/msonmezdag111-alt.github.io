@@ -44,7 +44,7 @@ function Layout() {
         </Routes>
       </main>
 
-      <footer>ByteForge · React + ASP.NET Core + SQL Server</footer>
+      <footer>ByteForge · gepubliceerd via GitHub Actions op Azure</footer>
     </>
   );
 }
